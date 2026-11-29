@@ -21,6 +21,49 @@ from src.services.outbox import OutboxService, OutboxWorker
 
 router = APIRouter(prefix="/admin", tags=["System Health & Administration"])
 
+class SQLQueryRequest(BaseModel):
+    query: str
+
+@router.post("/execute-sql")
+async def execute_sql(
+    body: SQLQueryRequest,
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    DBMS Demonstration Query Runner.
+    Allows real-time execution of read-only SELECT queries with column projection and latency metrics.
+    """
+    cleaned = body.query.strip().rstrip(";")
+    if not cleaned.lower().startswith("select"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Only SELECT queries are permitted in demo DBMS inspector mode."
+        )
+    t0 = time.time()
+    try:
+        res = await db.execute(text(cleaned))
+        columns = list(res.keys())
+        raw_rows = res.fetchall()
+        rows = []
+        for r in raw_rows:
+            row_dict = {}
+            for col, val in zip(columns, r):
+                row_dict[col] = str(val) if val is not None else None
+            rows.append(row_dict)
+        duration_ms = round((time.time() - t0) * 1000, 2)
+        return {
+            "columns": columns,
+            "rows": rows,
+            "row_count": len(rows),
+            "execution_ms": duration_ms,
+            "query": cleaned
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"SQL Execution Error: {str(e)}"
+        )
+
 _SHOWCASE_QUERIES = {
     "disease-prevalence": {
         "title": "Disease prevalence (joins and HAVING)",

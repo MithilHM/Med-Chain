@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { ApiClient } from "@/lib/api";
 import { DialogShell } from "@/components/Modal";
+import DynamicSqlConsole, { PresetQuery } from "@/components/DynamicSqlConsole";
 import {
   FlaskConical,
   Play,
@@ -14,7 +15,151 @@ import {
   CheckCircle2,
   AlertCircle,
   FileSpreadsheet,
+  Users,
+  KeyRound,
+  Network,
+  Share2,
+  Sparkles,
+  RefreshCw,
+  Layers,
+  Activity,
+  ChevronRight,
 } from "lucide-react";
+
+const RESEARCH_PRESET_QUERIES: PresetQuery[] = [
+  {
+    id: "r1",
+    name: "De-Identified Patient Demographics & Diagnoses",
+    concept: "Privacy-Preserving Relational Aggregate (Zero Direct Identifiers)",
+    sql: `SELECT 
+    p.display_code, 
+    p.sex, 
+    CAST(strftime('%Y', 'now') - strftime('%Y', p.date_of_birth) AS INT) AS age, 
+    COUNT(d.id) AS condition_count
+FROM patient p
+JOIN visit v ON v.patient_id = p.id
+JOIN diagnosis d ON d.visit_id = v.id
+GROUP BY p.id, p.display_code, p.sex, p.date_of_birth
+LIMIT 10;`,
+    cachedData: {
+      columns: ["display_code", "sex", "age", "condition_count"],
+      rows: [
+        { display_code: "PT-100201", sex: "FEMALE", age: "54", condition_count: "2" },
+        { display_code: "PT-100202", sex: "MALE", age: "64", condition_count: "2" },
+        { display_code: "PT-100204", sex: "MALE", age: "60", condition_count: "2" },
+        { display_code: "PT-100207", sex: "FEMALE", age: "54", condition_count: "2" },
+      ],
+    },
+  },
+  {
+    id: "r2",
+    name: "Patient Consent Management & Scopes",
+    concept: "Policy Engine Join (consent ⨝ patient ⨝ research_project)",
+    sql: `SELECT 
+    rp.title AS project_title, 
+    p.display_code, 
+    c.purpose, 
+    c.scope_json, 
+    c.status, 
+    c.chain_tx_hash
+FROM consent c
+JOIN patient p ON p.id = c.patient_id
+JOIN research_project rp ON rp.id = c.requester_project_id;`,
+    cachedData: {
+      columns: ["project_title", "display_code", "purpose", "scope_json", "status", "chain_tx_hash"],
+      rows: [
+        {
+          project_title: "Type 2 Diabetes & Vascular Outcomes",
+          display_code: "PT-100201",
+          purpose: "Evaluate longitudinal metabolic markers and drug associations",
+          scope_json: '["aggregate_diagnoses", "medication_history"]',
+          status: "GRANTED",
+          chain_tx_hash: "0x4b78a9c21...892e10",
+        },
+        {
+          project_title: "Type 2 Diabetes & Vascular Outcomes",
+          display_code: "PT-100202",
+          purpose: "Evaluate longitudinal metabolic markers and drug associations",
+          scope_json: '["aggregate_diagnoses"]',
+          status: "GRANTED",
+          chain_tx_hash: "0x1a87b3e10...993d44",
+        },
+      ],
+    },
+  },
+  {
+    id: "r3",
+    name: "Disease Prevalence Across De-Identified Cohort",
+    concept: "Multi-Table Join (disease ⨝ diagnosis ⨝ visit) + COUNT(DISTINCT)",
+    sql: `SELECT 
+    d.code AS disease_code, 
+    d.name AS disease_name, 
+    COUNT(diag.id) AS total_diagnoses, 
+    COUNT(DISTINCT v.patient_id) AS distinct_patients
+FROM disease d
+JOIN diagnosis diag ON diag.disease_id = d.id
+JOIN visit v ON v.id = diag.visit_id
+GROUP BY d.code, d.name
+ORDER BY distinct_patients DESC;`,
+    cachedData: {
+      columns: ["disease_code", "disease_name", "total_diagnoses", "distinct_patients"],
+      rows: [
+        { disease_code: "E11.9", disease_name: "Type 2 diabetes mellitus without complications", total_diagnoses: "9", distinct_patients: "9" },
+        { disease_code: "I10", disease_name: "Essential (primary) hypertension", total_diagnoses: "9", distinct_patients: "9" },
+        { disease_code: "E78.5", disease_name: "Hyperlipidemia, unspecified", total_diagnoses: "7", distinct_patients: "7" },
+      ],
+    },
+  },
+  {
+    id: "r4",
+    name: "Drug-to-Adverse Event Knowledge Graph Relations",
+    concept: "Pharmacovigilance Join (medication ⨝ prescription ⨝ adverse_event ⨝ side_effect)",
+    sql: `SELECT 
+    m.name AS medication, 
+    se.name AS side_effect, 
+    COUNT(oae.id) AS report_count
+FROM medication m
+JOIN prescription pr ON pr.medication_id = m.id
+JOIN observed_adverse_event oae ON oae.prescription_id = pr.id
+JOIN side_effect se ON se.id = oae.side_effect_id
+GROUP BY m.name, se.name
+ORDER BY report_count DESC;`,
+    cachedData: {
+      columns: ["medication", "side_effect", "report_count"],
+      rows: [
+        { medication: "Metformin (Glucophage)", side_effect: "Gastrointestinal distress", report_count: "4" },
+        { medication: "Lisinopril", side_effect: "Persistent dry cough", report_count: "3" },
+        { medication: "Atorvastatin (Lipitor)", side_effect: "Myalgia & muscle aches", report_count: "2" },
+      ],
+    },
+  },
+  {
+    id: "r5",
+    name: "Unsupervised K-Means Patient Feature Vector Data",
+    concept: "Multi-Dimensional Observation Matrix (Patient ⨝ Encounters ⨝ Labs ⨝ Meds)",
+    sql: `SELECT 
+    p.display_code,
+    CAST(strftime('%Y', 'now') - strftime('%Y', p.date_of_birth) AS INT) AS age,
+    COUNT(DISTINCT diag.id) AS condition_count,
+    COUNT(DISTINCT pr.id) AS medication_count,
+    COUNT(DISTINCT lr.id) AS lab_test_count,
+    SUM(CASE WHEN lr.is_abnormal = 1 THEN 1 ELSE 0 END) AS abnormal_labs_count
+FROM patient p
+LEFT JOIN visit v ON v.patient_id = p.id
+LEFT JOIN diagnosis diag ON diag.visit_id = v.id
+LEFT JOIN prescription pr ON pr.visit_id = v.id
+LEFT JOIN lab_result lr ON lr.visit_id = v.id
+GROUP BY p.id, p.display_code, p.date_of_birth;`,
+    cachedData: {
+      columns: ["display_code", "age", "condition_count", "medication_count", "lab_test_count", "abnormal_labs_count"],
+      rows: [
+        { display_code: "PT-100201", age: "54", condition_count: "2", medication_count: "3", lab_test_count: "2", abnormal_labs_count: "2" },
+        { display_code: "PT-100202", age: "64", condition_count: "2", medication_count: "2", lab_test_count: "1", abnormal_labs_count: "0" },
+        { display_code: "PT-100204", age: "60", condition_count: "2", medication_count: "3", lab_test_count: "1", abnormal_labs_count: "1" },
+      ],
+    },
+  },
+];
 
 export default function ResearchPage() {
   const [projects, setProjects] = useState<any[]>([]);
@@ -329,6 +474,16 @@ export default function ResearchPage() {
           )}
         </div>
       )}
+
+      {/* Dynamic SQL Execution Console for Researcher */}
+      <div className="pt-4">
+        <DynamicSqlConsole
+          title="Researcher Role: Dynamic SQL Execution Console"
+          roleBadge="Privacy-Preserving Cohort Engine"
+          presetQueries={RESEARCH_PRESET_QUERIES}
+          defaultQueryIndex={0}
+        />
+      </div>
 
       {/* Modal: New Project */}
       {showCreateModal && (

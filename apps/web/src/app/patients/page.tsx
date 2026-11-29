@@ -3,6 +3,164 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiClient } from "@/lib/api";
 import Modal from "@/components/Modal";
+import DynamicSqlConsole, { PresetQuery } from "@/components/DynamicSqlConsole";
+
+const PATIENT_PRESET_QUERIES: PresetQuery[] = [
+  {
+    id: "p1",
+    name: "Patient Profile & Identifiers",
+    concept: "Single-Table Relational Projection & Demographics",
+    sql: `SELECT id, display_code, date_of_birth, sex, created_at 
+FROM patient 
+WHERE display_code = 'PT-100201';`,
+    cachedData: {
+      columns: ["id", "display_code", "date_of_birth", "sex", "created_at"],
+      rows: [
+        {
+          id: "1c9b68a1-5917-48f8-8bb2-d5f7560aa587",
+          display_code: "PT-100201",
+          date_of_birth: "1972-04-12",
+          sex: "FEMALE",
+          created_at: "2026-10-14 17:54:19",
+        },
+      ],
+    },
+  },
+  {
+    id: "p2",
+    name: "Patient Attending Doctor & Encounters",
+    concept: "3-Table INNER JOIN (patient ⨝ visit ⨝ doctor ⨝ hospital)",
+    sql: `SELECT 
+    p.display_code,
+    doc.display_name AS attending_doctor,
+    doc.specialty,
+    h.name AS hospital_name,
+    v.visit_type,
+    v.visit_at
+FROM patient p
+JOIN visit v ON v.patient_id = p.id
+JOIN doctor doc ON doc.id = v.doctor_id
+JOIN hospital h ON h.id = v.hospital_id
+WHERE p.display_code = 'PT-100201';`,
+    cachedData: {
+      columns: ["display_code", "attending_doctor", "specialty", "hospital_name", "visit_type", "visit_at"],
+      rows: [
+        {
+          display_code: "PT-100201",
+          attending_doctor: "Dr. Sarah Chen, MD",
+          specialty: "Cardiovascular & Metabolic Medicine",
+          hospital_name: "Metropolitan Academic Medical Center",
+          visit_type: "OUTPATIENT_FOLLOWUP",
+          visit_at: "2026-10-14 17:54:20",
+        },
+      ],
+    },
+  },
+  {
+    id: "p3",
+    name: "Patient Prescriptions & Formularies",
+    concept: "Relational Join (patient ⨝ visit ⨝ prescription ⨝ medication)",
+    sql: `SELECT 
+    p.display_code,
+    m.name AS medication_name,
+    m.generic_name,
+    m.drug_class,
+    pr.dose_text,
+    pr.frequency_text,
+    pr.start_date,
+    pr.end_date
+FROM patient p
+JOIN visit v ON v.patient_id = p.id
+JOIN prescription pr ON pr.visit_id = v.id
+JOIN medication m ON m.id = pr.medication_id
+WHERE p.display_code = 'PT-100201';`,
+    cachedData: {
+      columns: ["display_code", "medication_name", "generic_name", "drug_class", "dose_text", "frequency_text", "start_date", "end_date"],
+      rows: [
+        {
+          display_code: "PT-100201",
+          medication_name: "Glucophage",
+          generic_name: "Metformin",
+          drug_class: "Biguanide",
+          dose_text: "850mg",
+          frequency_text: "Twice daily with meals",
+          start_date: "2026-03-15",
+          end_date: "2026-09-15",
+        },
+      ],
+    },
+  },
+  {
+    id: "p4",
+    name: "Patient Diagnostic Lab Results",
+    concept: "Clinical Observation Join with Abnormal Threshold Evaluation",
+    sql: `SELECT 
+    p.display_code,
+    lt.name AS test_name,
+    lr.result_value,
+    lt.unit,
+    lt.reference_range_text,
+    CASE WHEN lr.is_abnormal = 1 THEN 'ABNORMAL' ELSE 'NORMAL' END AS status,
+    lr.measured_at
+FROM patient p
+JOIN visit v ON v.patient_id = p.id
+JOIN lab_result lr ON lr.visit_id = v.id
+JOIN lab_test lt ON lt.id = lr.lab_test_id
+WHERE p.display_code = 'PT-100201';`,
+    cachedData: {
+      columns: ["display_code", "test_name", "result_value", "unit", "reference_range_text", "status", "measured_at"],
+      rows: [
+        {
+          display_code: "PT-100201",
+          test_name: "Hemoglobin A1c",
+          result_value: "8.4",
+          unit: "%",
+          reference_range_text: "< 5.7%",
+          status: "ABNORMAL",
+          measured_at: "2026-10-14 17:54:20",
+        },
+        {
+          display_code: "PT-100201",
+          test_name: "Fasting Blood Glucose",
+          result_value: "142",
+          unit: "mg/dL",
+          reference_range_text: "70-99 mg/dL",
+          status: "ABNORMAL",
+          measured_at: "2026-10-14 17:54:20",
+        },
+      ],
+    },
+  },
+  {
+    id: "p5",
+    name: "Cryptographic Record Integrity Hashes",
+    concept: "Off-chain Salted SHA-256 Ledger Audit Commitments",
+    sql: `SELECT 
+    p.display_code,
+    md.document_type,
+    ri.commitment_hash,
+    ri.algorithm,
+    ri.salt,
+    ri.verification_status
+FROM patient p
+JOIN medical_document md ON md.patient_id = p.id
+JOIN record_integrity ri ON ri.medical_document_id = md.id
+WHERE p.display_code = 'PT-100201';`,
+    cachedData: {
+      columns: ["display_code", "document_type", "commitment_hash", "algorithm", "salt", "verification_status"],
+      rows: [
+        {
+          display_code: "PT-100201",
+          document_type: "CLINICAL_DISCHARGE_SUMMARY",
+          commitment_hash: "a9f4c39e821038e4a7758bfd6a0b9a1024e1d713c79a51be8c9629b31174ef82",
+          algorithm: "SHA-256",
+          salt: "7f90e8a934bd",
+          verification_status: "VALID",
+        },
+      ],
+    },
+  },
+];
 import {
   AlertTriangle, ArrowDownToLine, CheckCircle2, Clock, Copy, Flame, FlaskConical, KeyRound, Pencil, Pill,
   PlusCircle, Search, ShieldAlert, Stethoscope, UserPlus, Users, X, UserCog, DoorOpen,
@@ -559,6 +717,16 @@ export default function PatientsPage() {
                     </div>
                   );
                 })}
+              </div>
+
+              {/* Dynamic SQL Execution Console for Patient Role */}
+              <div className="pt-4">
+                <DynamicSqlConsole
+                  title="Patient Role: Dynamic SQL Execution Console"
+                  roleBadge="Patient Self-Inspection"
+                  presetQueries={PATIENT_PRESET_QUERIES}
+                  defaultQueryIndex={0}
+                />
               </div>
             </div>
           )}

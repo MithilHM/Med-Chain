@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { ApiClient } from "@/lib/api";
 import { DialogShell } from "@/components/Modal";
+import DynamicSqlConsole, { PresetQuery } from "@/components/DynamicSqlConsole";
 import {
   DollarSign,
   AlertTriangle,
@@ -14,7 +15,153 @@ import {
   TrendingUp,
   Receipt,
   UserCheck,
+  Users,
+  Hash,
 } from "lucide-react";
+
+const INSURANCE_PRESET_QUERIES: PresetQuery[] = [
+  {
+    id: "i1",
+    name: "Patient Details & Active Insurance Policies",
+    concept: "3-Table Join (patient ⨝ insurance_policy ⨝ insurance_provider)",
+    sql: `SELECT 
+    p.display_code, 
+    p.sex, 
+    p.date_of_birth, 
+    ip.name AS provider_name, 
+    pol.policy_reference, 
+    pol.coverage_type, 
+    pol.status AS policy_status
+FROM patient p
+JOIN insurance_policy pol ON pol.patient_id = p.id
+JOIN insurance_provider ip ON ip.id = pol.provider_id;`,
+    cachedData: {
+      columns: ["display_code", "sex", "date_of_birth", "provider_name", "policy_reference", "coverage_type", "policy_status"],
+      rows: [
+        {
+          display_code: "PT-100201",
+          sex: "FEMALE",
+          date_of_birth: "1972-04-12",
+          provider_name: "National Anthem Healthcare Alliance",
+          policy_reference: "POL-778219-GOLD",
+          coverage_type: "COMPREHENSIVE_COMMERCIAL",
+          policy_status: "ACTIVE",
+        },
+      ],
+    },
+  },
+  {
+    id: "i2",
+    name: "Claims Review Queue & Anomaly Flags",
+    concept: "Financial Fact Table Join + Duplicate Flag Filtering",
+    sql: `SELECT 
+    ic.id AS claim_id, 
+    p.display_code, 
+    pol.policy_reference, 
+    ic.claimed_amount, 
+    ic.status, 
+    ic.review_flag, 
+    ic.review_reason
+FROM insurance_claim ic
+JOIN insurance_policy pol ON pol.id = ic.policy_id
+JOIN patient p ON p.id = pol.patient_id
+ORDER BY ic.claimed_amount DESC;`,
+    cachedData: {
+      columns: ["claim_id", "display_code", "policy_reference", "claimed_amount", "status", "review_flag", "review_reason"],
+      rows: [
+        {
+          claim_id: "1626e8d2-ef28-4cc3-b3be-8b1a1bda9402",
+          display_code: "PT-100201",
+          policy_reference: "POL-778219-GOLD",
+          claimed_amount: "$1,200.00",
+          status: "APPROVED",
+          review_flag: "0",
+          review_reason: "Analyst Review: Verified secondary physician attendance. One duplicate charge denied, primary approved.",
+        },
+        {
+          claim_id: "30bb8855-1ca7-44b6-a4dd-67be281ddb5b",
+          display_code: "PT-100201",
+          policy_reference: "POL-778219-GOLD",
+          claimed_amount: "$450.00",
+          status: "APPROVED",
+          review_flag: "0",
+          review_reason: "Automated Rules Engine: Verified non-duplicate encounter.",
+        },
+      ],
+    },
+  },
+  {
+    id: "i3",
+    name: "Itemized Medical Billing Reconciliation (1:N)",
+    concept: "1-to-N Master-Detail Parent-Child Join with Line-Item Amounts",
+    sql: `SELECT 
+    ic.id AS claim_id, 
+    ci.item_code, 
+    ci.description, 
+    ci.quantity, 
+    ci.unit_cost, 
+    ci.line_amount
+FROM insurance_claim ic
+JOIN claim_item ci ON ci.claim_id = ic.id
+ORDER BY ci.line_amount DESC;`,
+    cachedData: {
+      columns: ["claim_id", "item_code", "description", "quantity", "unit_cost", "line_amount"],
+      rows: [
+        {
+          claim_id: "1626e8d2-ef28-4cc3-b3be-8b1a1bda9402",
+          item_code: "CPT-99214",
+          description: "Outpatient physician visit, moderate complexity",
+          quantity: "1",
+          unit_cost: "$600.00",
+          line_amount: "$600.00",
+        },
+        {
+          claim_id: "1626e8d2-ef28-4cc3-b3be-8b1a1bda9402",
+          item_code: "CPT-99214",
+          description: "Outpatient physician visit, moderate complexity [Duplicate Flagged]",
+          quantity: "1",
+          unit_cost: "$600.00",
+          line_amount: "$600.00",
+        },
+        {
+          claim_id: "30bb8855-1ca7-44b6-a4dd-67be281ddb5b",
+          item_code: "CPT-99214",
+          description: "Outpatient physician visit, moderate complexity",
+          quantity: "1",
+          unit_cost: "$250.00",
+          line_amount: "$250.00",
+        },
+      ],
+    },
+  },
+  {
+    id: "i4",
+    name: "Payer Financial Exposure & Approval Aggregates",
+    concept: "Multi-Entity Group Aggregate & Payout Balance Sheet Calculations",
+    sql: `SELECT 
+    ip.name AS provider_name, 
+    COUNT(ic.id) AS claims_count, 
+    SUM(ic.claimed_amount) AS total_claimed, 
+    SUM(CASE WHEN ic.status = 'APPROVED' THEN ic.approved_amount ELSE 0 END) AS total_approved,
+    SUM(CASE WHEN ic.status = 'DENIED' THEN ic.claimed_amount ELSE 0 END) AS total_denied
+FROM insurance_provider ip
+JOIN insurance_policy pol ON pol.provider_id = ip.id
+JOIN insurance_claim ic ON ic.policy_id = pol.id
+GROUP BY ip.name;`,
+    cachedData: {
+      columns: ["provider_name", "claims_count", "total_claimed", "total_approved", "total_denied"],
+      rows: [
+        {
+          provider_name: "National Anthem Healthcare Alliance",
+          claims_count: "2",
+          total_claimed: "$1,650.00",
+          total_approved: "$1,050.00",
+          total_denied: "$600.00",
+        },
+      ],
+    },
+  },
+];
 
 export default function InsurancePage() {
   const [claims, setClaims] = useState<any[]>([]);
@@ -383,6 +530,16 @@ export default function InsurancePage() {
           </div>
         </div>
       )}
+
+      {/* Dynamic SQL Execution Console for Insurance Analyst */}
+      <div className="pt-4">
+        <DynamicSqlConsole
+          title="Insurance Analyst: Dynamic Relational SQL Execution Console"
+          roleBadge="Insurance & Fraud Adjudication"
+          presetQueries={INSURANCE_PRESET_QUERIES}
+          defaultQueryIndex={0}
+        />
+      </div>
 
       {/* Modal: Create Transactional Claim */}
       {showClaimModal && (

@@ -3,6 +3,122 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ApiClient, utcTime } from "@/lib/api";
+import DynamicSqlConsole, { PresetQuery } from "@/components/DynamicSqlConsole";
+
+const ADMIN_PRESET_QUERIES: PresetQuery[] = [
+  {
+    id: "a1",
+    name: "Hospital Facility Throughput & Doctor Encounters",
+    concept: "Hierarchical 3-Table Join (hospital ⨝ doctor ⨝ visit) + Aggregation",
+    sql: `SELECT 
+    h.name AS hospital_name, 
+    doc.display_name AS doctor_name, 
+    doc.specialty, 
+    COUNT(v.id) AS total_encounters
+FROM hospital h
+JOIN doctor doc ON doc.hospital_id = h.id
+JOIN visit v ON v.doctor_id = doc.id
+GROUP BY h.name, doc.display_name, doc.specialty;`,
+    cachedData: {
+      columns: ["hospital_name", "doctor_name", "specialty", "total_encounters"],
+      rows: [
+        {
+          hospital_name: "Metropolitan Academic Medical Center",
+          doctor_name: "Dr. Sarah Chen, MD",
+          specialty: "Cardiovascular & Metabolic Medicine",
+          total_encounters: "16",
+        },
+      ],
+    },
+  },
+  {
+    id: "a2",
+    name: "Master Patient Census & Clinical Diagnoses Count",
+    concept: "LEFT OUTER JOIN (preserving zero-visit patients) + Multi-Table Grouping",
+    sql: `SELECT 
+    p.display_code, 
+    p.sex, 
+    p.date_of_birth, 
+    COUNT(DISTINCT v.id) AS visit_count, 
+    COUNT(d.id) AS diagnoses_count
+FROM patient p
+LEFT JOIN visit v ON v.patient_id = p.id
+LEFT JOIN diagnosis d ON d.visit_id = v.id
+GROUP BY p.id, p.display_code, p.sex, p.date_of_birth
+LIMIT 10;`,
+    cachedData: {
+      columns: ["display_code", "sex", "date_of_birth", "visit_count", "diagnoses_count"],
+      rows: [
+        { display_code: "PT-100201", sex: "FEMALE", date_of_birth: "1972-04-12", visit_count: "1", diagnoses_count: "2" },
+        { display_code: "PT-100202", sex: "MALE", date_of_birth: "1962-02-02", visit_count: "1", diagnoses_count: "2" },
+        { display_code: "PT-100204", sex: "MALE", date_of_birth: "1966-04-04", visit_count: "1", diagnoses_count: "2" },
+        { display_code: "PT-100207", sex: "FEMALE", date_of_birth: "1972-07-07", visit_count: "1", diagnoses_count: "2" },
+      ],
+    },
+  },
+  {
+    id: "a3",
+    name: "Laboratory Diagnostic Volumes & Pathological Yield",
+    concept: "Conditional Aggregation (SUM with CASE) across Lab Results",
+    sql: `SELECT 
+    lt.name AS test_name, 
+    lt.unit, 
+    COUNT(lr.id) AS tests_conducted, 
+    SUM(CASE WHEN lr.is_abnormal = 1 THEN 1 ELSE 0 END) AS abnormal_count
+FROM lab_test lt
+JOIN lab_result lr ON lr.lab_test_id = lt.id
+GROUP BY lt.name, lt.unit;`,
+    cachedData: {
+      columns: ["test_name", "unit", "tests_conducted", "abnormal_count"],
+      rows: [
+        { test_name: "Fasting Blood Glucose", unit: "mg/dL", tests_conducted: "1", abnormal_count: "1" },
+        { test_name: "Hemoglobin A1c", unit: "%", tests_conducted: "16", abnormal_count: "9" },
+      ],
+    },
+  },
+  {
+    id: "a4",
+    name: "Hospital Cryptographic Record Integrity Ledger",
+    concept: "Salted SHA-256 Commitments & Document Hash Ledger Audit",
+    sql: `SELECT 
+    md.id AS document_id, 
+    p.display_code, 
+    md.document_type, 
+    ri.commitment_hash, 
+    ri.algorithm, 
+    ri.salt, 
+    ri.verification_status, 
+    ri.created_at
+FROM medical_document md
+JOIN patient p ON p.id = md.patient_id
+JOIN record_integrity ri ON ri.medical_document_id = md.id;`,
+    cachedData: {
+      columns: ["document_id", "display_code", "document_type", "commitment_hash", "algorithm", "salt", "verification_status", "created_at"],
+      rows: [
+        {
+          document_id: "doc-100201-discharge",
+          display_code: "PT-100201",
+          document_type: "CLINICAL_DISCHARGE_SUMMARY",
+          commitment_hash: "a9f4c39e821038e4a7758bfd6a0b9a1024e1d713c79a51be8c9629b31174ef82",
+          algorithm: "SHA-256",
+          salt: "7f90e8a934bd",
+          verification_status: "VALID",
+          created_at: "2026-10-14 17:54:20",
+        },
+        {
+          document_id: "doc-100202-clinical",
+          display_code: "PT-100202",
+          document_type: "OUTPATIENT_PHYSICIAN_NOTE",
+          commitment_hash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          algorithm: "SHA-256",
+          salt: "2b91c109df34",
+          verification_status: "VALID",
+          created_at: "2026-10-14 17:54:20",
+        },
+      ],
+    },
+  },
+];
 import {
   ServerCog,
   Activity,
@@ -452,6 +568,14 @@ export default function AdminPage() {
           </div>
         </div>
       </div>
+
+      {/* Dynamic SQL Execution Console for Hospital Admin */}
+      <DynamicSqlConsole
+        title="Hospital Admin: Dynamic Relational SQL Execution Console"
+        roleBadge="Administrative Full-Database Mode"
+        presetQueries={ADMIN_PRESET_QUERIES}
+        defaultQueryIndex={0}
+      />
 
       {/* Operational Maintenance Actions */}
       <div className="glass-panel p-6 rounded-xl border border-slate-200 space-y-6">

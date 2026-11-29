@@ -88,11 +88,22 @@ _load_fallback()
 
 async def get_mongo_client() -> Optional[AsyncIOMotorClient]:
     global _client
+    try:
+        import asyncio
+        current_loop = asyncio.get_running_loop()
+    except RuntimeError:
+        current_loop = None
+
+    if _client is not None and getattr(_client, "_cached_loop", None) != current_loop:
+        _client = None
+
     if _client is None:
         try:
-            _client = AsyncIOMotorClient(settings.MONGO_URI, serverSelectionTimeoutMS=1000)
+            client = AsyncIOMotorClient(settings.MONGO_URI, serverSelectionTimeoutMS=1000)
             # Ping database
-            await _client.admin.command('ping')
+            await client.admin.command('ping')
+            client._cached_loop = current_loop
+            _client = client
             logger.info("Connected to live MongoDB instance.")
         except Exception as e:
             logger.warning("MongoDB connection failed: %s", e)

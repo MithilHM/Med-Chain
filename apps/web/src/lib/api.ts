@@ -137,6 +137,14 @@ export const ApiClient = {
   reviewBreakGlass: (id: string, outcome: "APPROPRIATE" | "INAPPROPRIATE", note?: string) =>
     request<any>(`/admin/break-glass/${encodeURIComponent(id)}/review`, { method: "POST", body: { outcome, note } }),
   getEncryptionStatus: () => request<any>("/admin/encryption/status"),
+  executeSql: (query: string) =>
+    request<{
+      columns: string[];
+      rows: Record<string, any>[];
+      row_count: number;
+      execution_ms: number;
+      query: string;
+    }>("/admin/execute-sql", { method: "POST", body: { query } }),
 
   async demoSwitch(role: string) {
     const result = await request<{ user: UserContext; access_token?: string }>(
