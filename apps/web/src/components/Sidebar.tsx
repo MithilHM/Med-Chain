@@ -20,84 +20,62 @@ import {
   UserCog,
   Users,
   X,
+  Stethoscope,
+  DollarSign,
 } from "lucide-react";
 
-type NavItem = { label: string; href: string; icon: React.ComponentType<{ className?: string }>; roles: string[] };
-
-const ALL = ["patient", "doctor", "researcher", "insurance_analyst", "admin"];
+type NavItem = { label: string; href: string; icon: React.ComponentType<{ className?: string }>; badge?: string };
 
 const SECTIONS: { title: string; items: NavItem[] }[] = [
   {
-    title: "Overview",
-    items: [{ label: "Dashboard", href: "/", icon: LayoutDashboard, roles: ALL }],
+    title: "System Overview",
+    items: [{ label: "Dashboard", href: "/", icon: LayoutDashboard }],
   },
   {
-    title: "Clinical care",
+    title: "Core Role Views",
     items: [
-      { label: "Patients", href: "/patients", icon: Users, roles: ["doctor", "admin"] },
-      { label: "My health record", href: "/patients", icon: Users, roles: ["patient"] },
-      { label: "Clinical notes", href: "/documents", icon: FileText, roles: ["patient", "doctor", "admin"] },
-      { label: "Consent & sharing", href: "/consent", icon: KeyRound, roles: ["patient", "admin"] },
-      { label: "Record integrity", href: "/integrity", icon: CheckSquare, roles: ["patient", "doctor", "admin"] },
-      { label: "Access history", href: "/audit", icon: ScrollText, roles: ["patient", "doctor", "admin"] },
+      { label: "Patient View", href: "/patients", icon: Users, badge: "Self-Inspect" },
+      { label: "Hospital Admin", href: "/admin", icon: ServerCog, badge: "Full DB" },
+      { label: "Research View", href: "/research", icon: FlaskConical, badge: "Cohorts" },
+      { label: "Insurance View", href: "/insurance", icon: DollarSign, badge: "Adjudicate" },
     ],
   },
   {
-    title: "Research",
+    title: "Clinical & Document Vault",
     items: [
-      { label: "Research projects", href: "/research", icon: FlaskConical, roles: ["researcher", "admin"] },
-      { label: "Cohort explorer", href: "/cohorts", icon: Network, roles: ["researcher", "admin"] },
-      { label: "Disease–drug graph", href: "/graph", icon: Share2, roles: ["doctor", "researcher", "admin"] },
+      { label: "Clinical Notes (MongoDB)", href: "/documents", icon: FileText },
+      { label: "Consent Center", href: "/consent", icon: KeyRound },
+      { label: "Cryptographic Integrity", href: "/integrity", icon: CheckSquare },
+      { label: "Audit & Access Log", href: "/audit", icon: ScrollText },
     ],
   },
   {
-    title: "Billing",
-    items: [{ label: "Claims & analytics", href: "/insurance", icon: Receipt, roles: ["insurance_analyst", "admin"] }],
-  },
-  {
-    title: "Administration",
+    title: "Advanced Data Intelligence",
     items: [
-      { label: "Users & hospitals", href: "/admin/users", icon: UserCog, roles: ["admin"] },
-      { label: "System health", href: "/admin", icon: ServerCog, roles: ["admin"] },
-      { label: "Operations", href: "/admin/operations", icon: Activity, roles: ["admin"] },
-      { label: "Database console", href: "/admin/dbms", icon: Database, roles: ["admin"] },
+      { label: "K-Means Cohorts", href: "/cohorts", icon: Network },
+      { label: "Disease-Drug Graph (Neo4j)", href: "/graph", icon: Share2 },
+      { label: "DBMS Query Showcase", href: "/admin/dbms", icon: Database },
+      { label: "User Management", href: "/admin/users", icon: UserCog },
     ],
-  },
-  {
-    title: "Account",
-    items: [{ label: "Account security", href: "/account/security", icon: Lock, roles: ALL }],
   },
 ];
 
 export default function Sidebar() {
   const pathname = usePathname();
-  const [role, setRole] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
   const closeRef = useRef<HTMLButtonElement>(null);
   const wasOpen = useRef(false);
 
   useEffect(() => {
-    const updateRole = () => {
-      try {
-        const user = JSON.parse(window.localStorage.getItem("medchain_user") || "null");
-        setRole(typeof user?.role === "string" ? user.role : null);
-      } catch {
-        setRole(null);
-      }
-    };
     const toggle = () => setOpen((value) => !value);
-    updateRole();
-    window.addEventListener("medchain-user-context-changed", updateRole);
     window.addEventListener("medchain-toggle-sidebar", toggle);
     return () => {
-      window.removeEventListener("medchain-user-context-changed", updateRole);
       window.removeEventListener("medchain-toggle-sidebar", toggle);
     };
   }, []);
 
   useEffect(() => setOpen(false), [pathname]);
 
-  // Mobile drawer: tell the menu button its state, close on Escape, and move focus in and back out.
   useEffect(() => {
     window.dispatchEvent(new CustomEvent("medchain-sidebar-state", { detail: open }));
     if (open) {
@@ -112,10 +90,6 @@ export default function Sidebar() {
       document.getElementById("medchain-nav-toggle")?.focus();
     }
   }, [open]);
-
-  const sections = SECTIONS
-    .map((section) => ({ ...section, items: section.items.filter((item) => role && item.roles.includes(role)) }))
-    .filter((section) => section.items.length > 0);
 
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`)));
 
@@ -138,24 +112,34 @@ export default function Sidebar() {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Main">
-          {sections.map((section) => (
-            <div key={section.title}>
-              <div className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-slate-400">{section.title}</div>
+          {SECTIONS.map((section) => (
+            <div key={section.title} className="space-y-1">
+              <div className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                {section.title}
+              </div>
               <ul className="space-y-0.5">
                 {section.items.map((item) => {
-                  const Icon = item.icon;
                   const active = isActive(item.href);
+                  const Icon = item.icon;
                   return (
-                    <li key={`${item.href}-${item.label}`}>
+                    <li key={item.label + item.href}>
                       <Link
                         href={item.href}
-                        aria-current={active ? "page" : undefined}
-                        className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors ${
-                          active ? "bg-brand-50 text-brand-800 font-semibold" : "text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+                        className={`group flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-colors ${
+                          active
+                            ? "bg-brand-50 text-brand-700 font-semibold border-l-2 border-brand-600 rounded-l-none"
+                            : "text-slate-600 hover:text-slate-900 hover:bg-slate-100"
                         }`}
                       >
-                        <Icon className={`w-[18px] h-[18px] ${active ? "text-brand-600" : "text-slate-400"}`} />
-                        {item.label}
+                        <div className="flex items-center gap-2.5 truncate">
+                          <Icon className={`w-4 h-4 shrink-0 ${active ? "text-brand-600" : "text-slate-400 group-hover:text-slate-600"}`} />
+                          <span className="truncate">{item.label}</span>
+                        </div>
+                        {item.badge && (
+                          <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${active ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-500"}`}>
+                            {item.badge}
+                          </span>
+                        )}
                       </Link>
                     </li>
                   );
