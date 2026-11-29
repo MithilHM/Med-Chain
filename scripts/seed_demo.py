@@ -41,11 +41,18 @@ async def seed():
         # App Users
         admin_user = AppUser(email="admin@medchain.local", password_hash=default_pwd, role="admin")
         doctor_user = AppUser(email="doctor@medchain.local", password_hash=default_pwd, role="doctor")
+        doctor2_user = AppUser(email="dr.vance@medchain.local", password_hash=default_pwd, role="doctor")
+        doctor3_user = AppUser(email="dr.rostova@medchain.local", password_hash=default_pwd, role="doctor")
         patient_user = AppUser(email="patient@medchain.local", password_hash=default_pwd, role="patient")
         researcher_user = AppUser(email="researcher@medchain.local", password_hash=default_pwd, role="researcher")
+        researcher2_user = AppUser(email="researcher2@medchain.local", password_hash=default_pwd, role="researcher")
         analyst_user = AppUser(email="analyst@medchain.local", password_hash=default_pwd, role="insurance_analyst")
+        analyst2_user = AppUser(email="analyst2@medchain.local", password_hash=default_pwd, role="insurance_analyst")
 
-        db.add_all([admin_user, doctor_user, patient_user, researcher_user, analyst_user])
+        db.add_all([
+            admin_user, doctor_user, doctor2_user, doctor3_user,
+            patient_user, researcher_user, researcher2_user, analyst_user, analyst2_user,
+        ])
         await db.flush()
 
         # Hospitals
@@ -54,7 +61,7 @@ async def seed():
         db.add_all([hosp1, hosp2])
         await db.flush()
 
-        # Doctor profile
+        # Doctor profiles
         doc1 = Doctor(
             user_id=doctor_user.id,
             hospital_id=hosp1.id,
@@ -62,7 +69,21 @@ async def seed():
             specialty="Cardiovascular & Metabolic Medicine",
             external_provider_id="PRV-1001",
         )
-        db.add(doc1)
+        doc2 = Doctor(
+            user_id=doctor2_user.id,
+            hospital_id=hosp1.id,
+            display_name="Dr. Marcus Vance, MD",
+            specialty="Internal Medicine & Nephrology",
+            external_provider_id="PRV-1002",
+        )
+        doc3 = Doctor(
+            user_id=doctor3_user.id,
+            hospital_id=hosp2.id,
+            display_name="Dr. Elena Rostova, MD",
+            specialty="Endocrinology & Diabetes",
+            external_provider_id="PRV-1003",
+        )
+        db.add_all([doc1, doc2, doc3])
         await db.flush()
 
         # Seed Primary Demo Patient
@@ -451,6 +472,22 @@ async def seed():
         print("[Seed] Building initial Neo4j / Graph projection...")
         graph_status = await GraphSyncService.rebuild_graph(db)
         print(f"[Seed] Graph synchronization complete: {graph_status}")
+
+        print("[Seed] Running initial K-Means cohort clustering...")
+        from src.services.cohort_ml import CohortMLService
+        all_patient_ids = [demo_patient.id] + [pt.id for pt in synthetic_patients]
+        await CohortMLService.run_clustering(
+            db=db,
+            cohort_name="Metabolic & Hypertension Cohort",
+            k=3,
+            creator_user_id=researcher_user.id,
+            project_id=proj1.id,
+            patient_ids=all_patient_ids,
+            features=["diagnoses", "medications", "lab_abnormalities"],
+            random_state=42,
+        )
+        await db.commit()
+        print("[Seed] Initial K-Means cohort created.")
 
     print("\n=======================================================")
     print(" DEMO SEED COMPLETED SUCCESSFULLY")

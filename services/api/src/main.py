@@ -31,6 +31,13 @@ async def lifespan(app: FastAPI):
     logger.info("Starting MedChain healthcare data prototype...")
     if settings.is_development:
         await init_db()
+        try:
+            from src.database import get_db_session
+            from src.services.neo4j_sync import GraphSyncService
+            async with get_db_session() as db:
+                await GraphSyncService.rebuild_graph(db)
+        except Exception as exc:
+            logger.warning("Startup graph sync skipped: %s", exc)
     else:
         if not await check_connection():
             raise RuntimeError("Configured PostgreSQL is unavailable.")
