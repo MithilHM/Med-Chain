@@ -4,7 +4,7 @@ REM MedChain Windows Launcher
 REM Starts Backend API (Port 8000) and Web Portal (Port 3000)
 REM ==============================================================================
 
-setlocal enabledelayedexpansion
+setlocal
 cd /d "%~dp0"
 
 echo ======================================================
@@ -24,14 +24,14 @@ if exist "%~dp0medchain_local.db" (
 )
 
 echo [2/3] Launching FastAPI Backend (Port 8000)...
-start "MedChain FastAPI Backend (Port 8000)" cmd /k "cd /d ""%~dp0services\api"" && ""%PY_BIN%"" -m uvicorn src.main:app --host 127.0.0.1 --port 8000"
+start "MedChain FastAPI Backend (Port 8000)" /D "%~dp0services\api" "%PY_BIN%" -m uvicorn src.main:app --host 127.0.0.1 --port 8000
 
 echo [3/3] Launching Next.js Web Portal (Port 3000)...
-start "MedChain Next.js Web (Port 3000)" cmd /k "cd /d ""%~dp0apps\web"" && npm run dev"
+start "MedChain Next.js Web (Port 3000)" /D "%~dp0apps\web" cmd /k "npm run dev"
 
 echo ======================================================
 echo  MedChain Services Launched!
 echo  - Web Portal:   http://localhost:3000
-echo  - API Docs:     http://localhost:8000/docs
+echo  - API Docs:     http://127.0.0.1:8000/docs
 echo ======================================================
 pause
